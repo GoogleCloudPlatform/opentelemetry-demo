@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -182,7 +183,22 @@ func verifyTraces(ctx context.Context, client *trace.Client) error {
 	return fmt.Errorf("no traces found for namespace %s (debug run)", *namespace)
 }
 
+type timeSeriesIterator interface {
+	Next() (*monitoringpb.TimeSeries, error)
+}
+
 func verifyMetrics(ctx context.Context, client *monitoring.MetricClient) error {
+	return verifyMetricsWithLister(ctx, *projectID, *namespace, func(ctx context.Context, req *monitoringpb.ListTimeSeriesRequest) timeSeriesIterator {
+		return client.ListTimeSeries(ctx, req)
+	})
+}
+
+func verifyMetricsWithLister(
+	ctx context.Context,
+	project string,
+	targetNamespace string,
+	list func(ctx context.Context, req *monitoringpb.ListTimeSeriesRequest) timeSeriesIterator,
+) error {
 	metricTypes := []string{
 		"prometheus.googleapis.com/demo.recommendation.requests/counter",
 		"prometheus.googleapis.com/demo.ad.requests/counter",
@@ -194,32 +210,32 @@ func verifyMetrics(ctx context.Context, client *monitoring.MetricClient) error {
 	fmt.Println("Found TimeSeries:")
 	count := 0
 	matchedCount := 0
-	var lastErr error
+	var errs []error
 	for _, filterByNamespace := range []bool{true, false} {
 		for _, metricType := range metricTypes {
 			filter := fmt.Sprintf(`metric.type = %q`, metricType)
 			if filterByNamespace {
-				filter = fmt.Sprintf(`metric.type = %q AND resource.labels.namespace = %q`, metricType, *namespace)
+				filter = fmt.Sprintf(`metric.type = %q AND resource.labels.namespace = %q`, metricType, targetNamespace)
 			}
 			req := &monitoringpb.ListTimeSeriesRequest{
-				Name:   fmt.Sprintf("projects/%s", *projectID),
+				Name:   fmt.Sprintf("projects/%s", project),
 				Filter: filter,
 				Interval: &monitoringpb.TimeInterval{
 					StartTime: timestamppb.New(time.Now().Add(-10 * time.Minute)),
 					EndTime:   timestamppb.New(time.Now()),
 				},
 			}
-			iter := client.ListTimeSeries(ctx, req)
+			iter := list(ctx, req)
 			for {
 				ts, err := iter.Next()
 				if err == iterator.Done {
 					break
 				}
 				if err != nil {
-					lastErr = fmt.Errorf("error listing metrics for %s: %w", metricType, err)
+					errs = append(errs, fmt.Errorf("error listing metrics for %s (filterByNamespace=%t): %w", metricType, filterByNamespace, err))
 					break
 				}
-				if matchesTimeSeries(ts, *namespace) {
+				if matchesTimeSeries(ts, targetNamespace) {
 					fmt.Printf("MATCHED (%s) - Job: %s, ResourceLabels: %v, ResourceType: %s, MetricLabels: %v\n",
 						metricType, ts.GetResource().GetLabels()["job"], ts.GetResource().GetLabels(), ts.GetResource().GetType(), ts.GetMetric().GetLabels())
 					matchedCount++
@@ -238,10 +254,10 @@ func verifyMetrics(ctx context.Context, client *monitoring.MetricClient) error {
 	if matchedCount > 0 {
 		return nil
 	}
-	if lastErr != nil {
-		return fmt.Errorf("no metrics found for namespace %s (last error: %w)", *namespace, lastErr)
+	if len(errs) > 0 {
+		return fmt.Errorf("no metrics found for namespace %s: %w", targetNamespace, errors.Join(errs...))
 	}
-	return fmt.Errorf("no metrics found for namespace %s", *namespace)
+	return fmt.Errorf("no metrics found for namespace %s", targetNamespace)
 }
 
 func matchesTimeSeries(ts *monitoringpb.TimeSeries, targetNamespace string) bool {
