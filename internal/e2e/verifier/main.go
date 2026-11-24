@@ -219,17 +219,9 @@ func verifyMetrics(ctx context.Context, client *monitoring.MetricClient) error {
 					lastErr = fmt.Errorf("error listing metrics for %s: %w", metricType, err)
 					break
 				}
-				ns := ts.Resource.Labels["namespace"]
-				job := ts.Resource.Labels["job"]
-
-				isMatched := ns == *namespace ||
-					(ns == "" && (fmt.Sprintf("%s", ts.Resource.Labels) == *namespace ||
-						fmt.Sprintf("%s", ts.Metric.Labels) == *namespace)) ||
-					(job != "" && (job == *namespace || strings.HasPrefix(job, *namespace+"/")))
-
-				if isMatched {
+				if matchesTimeSeries(ts, *namespace) {
 					fmt.Printf("MATCHED (%s) - Job: %s, ResourceLabels: %v, ResourceType: %s, MetricLabels: %v\n",
-						metricType, job, ts.Resource.Labels, ts.Resource.Type, ts.Metric.Labels)
+						metricType, ts.GetResource().GetLabels()["job"], ts.GetResource().GetLabels(), ts.GetResource().GetType(), ts.GetMetric().GetLabels())
 					matchedCount++
 				}
 				count++
@@ -250,4 +242,27 @@ func verifyMetrics(ctx context.Context, client *monitoring.MetricClient) error {
 		return fmt.Errorf("no metrics found for namespace %s (last error: %w)", *namespace, lastErr)
 	}
 	return fmt.Errorf("no metrics found for namespace %s", *namespace)
+}
+
+func matchesTimeSeries(ts *monitoringpb.TimeSeries, targetNamespace string) bool {
+	if targetNamespace == "" {
+		return false
+	}
+	resourceLabels := ts.GetResource().GetLabels()
+	metricLabels := ts.GetMetric().GetLabels()
+	ns := resourceLabels["namespace"]
+	job := resourceLabels["job"]
+
+	return ns == targetNamespace ||
+		(ns == "" && (hasLabelValue(resourceLabels, targetNamespace) || hasLabelValue(metricLabels, targetNamespace))) ||
+		(job != "" && (job == targetNamespace || strings.HasPrefix(job, targetNamespace+"/")))
+}
+
+func hasLabelValue(labels map[string]string, target string) bool {
+	for _, v := range labels {
+		if v == target {
+			return true
+		}
+	}
+	return false
 }
