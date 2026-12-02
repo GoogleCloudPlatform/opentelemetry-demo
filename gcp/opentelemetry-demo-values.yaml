@@ -33,9 +33,23 @@ opentelemetry-collector:
 
 components:
   frontend-proxy:
+    # Hardening for the GCP sample configuration: disable the /otlp-http/ proxy
+    # upstream so the sample frontend-proxy does not forward OTLP-HTTP traffic
+    # into the GKE-managed OpenTelemetry collector on port 4318. We override
+    # OTEL_COLLECTOR_PORT_HTTP (rather than OTEL_COLLECTOR_HOST, which is
+    # shared with Envoy's gRPC cluster on port 4317) so Envoy's own traces and
+    # access logs keep working. Browser exports via /otlp-http/ intentionally
+    # return HTTP 503, while synthetic browser traffic from load-generator
+    # continues exporting directly to otel-collector:4318.
+    envOverrides:
+      - name: OTEL_COLLECTOR_PORT_HTTP
+        value: "0"
     service:
       type: LoadBalancer
       annotations:
+        # Global access is enabled so multi-region Cloud Monitoring private
+        # uptime checks (registered via
+        # kubernetes/service-directory-registration.yaml) can reach this ILB.
         networking.gke.io/internal-load-balancer-allow-global-access: "true"
         networking.gke.io/load-balancer-type: Internal
   load-generator:
