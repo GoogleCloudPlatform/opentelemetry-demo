@@ -39,6 +39,15 @@ components:
         networking.gke.io/internal-load-balancer-allow-global-access: "true"
         networking.gke.io/load-balancer-type: Internal
   load-generator:
+    # Run Locust headless so its unauthenticated web UI is not exposed via
+    # frontend-proxy's /loadgen route; headless mode starts load automatically.
+    # LOCUST_ONLY_SUMMARY suppresses periodic console stats tables that would
+    # otherwise be emitted as OTLP logs every 2s.
+    envOverrides:
+      - name: LOCUST_HEADLESS
+        value: "true"
+      - name: LOCUST_ONLY_SUMMARY
+        value: "true"
     resources:
       limits:
         memory: 1200Mi
