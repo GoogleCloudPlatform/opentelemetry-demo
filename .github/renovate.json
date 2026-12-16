@@ -27,6 +27,13 @@
       "groupName": "npm-dependencies"
     },
     {
+      "description": "Keep undici override on 6.x because undici 7+ removed the File export imported by @kt3k/license-checker",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["overrides"],
+      "matchPackageNames": ["undici"],
+      "allowedVersions": "<7.0.0"
+    },
+    {
       "matchManagers": ["gomod"],
       "groupName": "go-dependencies"
     }
