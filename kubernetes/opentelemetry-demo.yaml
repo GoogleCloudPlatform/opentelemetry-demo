@@ -3110,7 +3110,7 @@ spec:
             - name: LOCUST_HOST
               value: http://frontend-proxy:8080
             - name: LOCUST_HEADLESS
-              value: "false"
+              value: "true"
             - name: LOCUST_AUTOSTART
               value: "true"
             - name: LOCUST_BROWSER_TRAFFIC_ENABLED
@@ -3135,6 +3135,8 @@ spec:
               value: "8010"
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://$(OTEL_COLLECTOR_NAME):4317
+            - name: LOCUST_ONLY_SUMMARY
+              value: "true"
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: service.version=3.1.0,service.criticality=low
           resources:
