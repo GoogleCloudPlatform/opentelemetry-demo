@@ -13,28 +13,24 @@
 # limitations under the License.
 
 steps:
+# Authenticate to GKE with ADC so the Deploy step can mint/refresh tokens via
+# gke-gcloud-auth-plugin without gcloud installed, and copy the statically
+# linked plugin binary into /workspace so helmfile can invoke it via PATH.
 - name: 'gcr.io/cloud-builders/kubectl'
   id: Authenticate
-  args:
-  - config
-  - current-context
-  env:
-  - 'CLOUDSDK_COMPUTE_REGION=${LOCATION}'
-  - 'CLOUDSDK_CONTAINER_CLUSTER=${_GKE_CLUSTER}'
-
-# GKE Auth plugin is not available to the helmfile image.
-# Install it and copy to $HOME where it will be available in the next step.
-- name: 'ubuntu'
-  id: Install gke auth plugin
   script: |
     #!/usr/bin/env bash
-    apt-get update && apt-get install -y curl apt-transport-https ca-certificates gnupg
-    curl https://packages.cloud.google.com/apt/doc/apt-key.gpg | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg
-    echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" | tee -a /etc/apt/sources.list.d/google-cloud-sdk.list
-    apt-get update && apt-get install -y google-cloud-sdk-gke-gcloud-auth-plugin
-    cp /usr/bin/gke-gcloud-auth-plugin .
+    set -euo pipefail
+    gcloud container clusters get-credentials "${_GKE_CLUSTER}" \
+      --region="${LOCATION}" \
+      --project="${PROJECT_ID}"
+    kubectl config current-context
+    cp "$(command -v gke-gcloud-auth-plugin)" .
+  automapSubstitutions: true
+  env:
+  - 'CLOUDSDK_CONTAINER_USE_APPLICATION_DEFAULT_CREDENTIALS=true'
 
-# Update $PATH to include $HOME so we can use the GKE auth plugin.
+# Update $PATH to include /workspace so we can use the GKE auth plugin.
 # (kubectl plugins just search $PATH)
 - name: ghcr.io/helmfile/helmfile:v1.1.7
   id: Deploy
