@@ -2822,7 +2822,7 @@ spec:
             - name: OTEL_COLLECTOR_PORT_GRPC
               value: "4317"
             - name: OTEL_COLLECTOR_PORT_HTTP
-              value: "4318"
+              value: "0"
             - name: LOCUST_WEB_HOST
               value: load-generator
             - name: LOCUST_WEB_PORT
@@ -3055,7 +3055,7 @@ spec:
             - name: LOCUST_HOST
               value: http://frontend-proxy:8080
             - name: LOCUST_HEADLESS
-              value: "false"
+              value: "true"
             - name: LOCUST_AUTOSTART
               value: "true"
             - name: LOCUST_BROWSER_TRAFFIC_ENABLED
@@ -3082,6 +3082,8 @@ spec:
               value: "8010"
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://$(OTEL_COLLECTOR_NAME):4318
+            - name: LOCUST_ONLY_SUMMARY
+              value: "true"
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: service.version=3.2.0,service.criticality=low
           resources:
@@ -3782,6 +3784,33 @@ spec:
             runAsUser: 999
           volumeMounts:
       volumes:
+
+---
+# Source: otel-collector-external-service/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend-proxy-deny-otlp-http
+spec:
+  podSelector:
+    matchLabels:
+      opentelemetry.io/name: frontend-proxy
+  policyTypes:
+    - Egress
+  egress:
+    # Defense-in-depth hardening for the sample deployment: block TCP 4318
+    # egress from frontend-proxy pods so the /otlp-http/ route cannot reach the
+    # GKE-managed OpenTelemetry collector, while allowing DNS (UDP/TCP 53 and
+    # GKE kube-dns 10053), Envoy's own OTLP/gRPC telemetry (TCP 4317), and all
+    # backend demo services.
+    - ports:
+        - protocol: UDP
+        - protocol: TCP
+          port: 1
+          endPort: 4317
+        - protocol: TCP
+          port: 4319
+          endPort: 65535
 
 ---
 # Source: otel-collector-external-service/templates/service.yaml

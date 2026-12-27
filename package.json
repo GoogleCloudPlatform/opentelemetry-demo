@@ -1,8 +1,12 @@
 {
+  "name": "opentelemetry-demo",
+  "private": true,
   "devDependencies": {
-    "markdown-link-check": "^3.9.3",
-    "markdown-toc": "^1.2.0",
     "markdownlint-cli": "0.50.1",
     "@kt3k/license-checker": "^3.2.2"
+  },
+  "overrides": {
+    "katex": "^0.19.0",
+    "undici": "^6.29.2"
   }
 }
